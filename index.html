@@ -30,7 +30,7 @@ button:focus-visible,.file:focus-within{outline:3px solid #fff}
 .center h1{margin:0 0 8px;font-size:26px}
 .center p{color:var(--mute);line-height:1.5}
 #lift button{display:block;width:100%;margin-top:8px}
-#talk{left:50%;top:18%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 48px);box-sizing:border-box;text-align:center}
+#talk{z-index:60;left:50%;top:18%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 48px);box-sizing:border-box;text-align:center}
 @media (hover:hover) and (pointer:fine){#pad{display:none}}
 #ask{left:50%;bottom:16px;transform:translateX(-50%);width:min(520px,calc(100% - 32px));box-sizing:border-box;z-index:3}
 #log{max-height:32vh;overflow:auto;line-height:1.5;margin-bottom:8px;user-select:text;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -43,6 +43,36 @@ button:focus-visible,.file:focus-within{outline:3px solid #fff}
 #q{font:14px ui-monospace,Consolas,monospace}
 .prompt{align-self:center;color:var(--hot);font-weight:700}
 #fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .35s}
+
+#pc{position:fixed;inset:0;z-index:50;background:radial-gradient(circle at 70% 20%,#4a2f8f,#141a44 55%,#0a0d22);font:14px system-ui,sans-serif;overflow:hidden}
+#pc button,#pc .file{font:600 13px system-ui,sans-serif;border-radius:6px;padding:7px 12px;background:#3a4180;color:#fff}
+#pc button:disabled{opacity:.4;cursor:default}
+#pc button.main{background:var(--hot);color:#1b0b05}
+#icons{display:flex;flex-direction:column;flex-wrap:wrap;align-content:flex-start;gap:8px;padding:14px;height:calc(100% - 46px);box-sizing:border-box}
+#pc #icons button{background:none;width:104px;padding:8px 4px;font-weight:500;text-shadow:0 1px 3px #000}
+#pc #icons button:hover{background:rgba(255,255,255,.12)}
+#icons span{display:block;font-size:34px;line-height:1.3}
+#taskbar{position:absolute;left:0;right:0;bottom:0;height:46px;display:flex;align-items:center;gap:6px;padding:0 10px;background:rgba(10,12,32,.92);border-top:1px solid #333a70}
+#tasks{display:flex;gap:6px;flex:1;min-width:0;overflow:hidden}
+#pcClock{font-variant-numeric:tabular-nums;color:var(--mute);margin:0 8px}
+.win{position:absolute;display:flex;flex-direction:column;background:#171b3d;border:1px solid #444c8c;border-radius:10px;box-shadow:0 18px 50px rgba(0,0,0,.55);min-width:0}
+.win.max{left:0!important;top:0!important;width:100%!important;height:calc(100% - 46px)!important;border-radius:0}
+.title{display:flex;align-items:center;gap:6px;padding:5px 6px 5px 12px;background:#242a5c;border-radius:9px 9px 0 0;cursor:move;touch-action:none;font-weight:700}
+.title b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pc .title button{padding:2px 10px;background:none}
+#pc .title button:hover{background:#4a52a0}
+.body{flex:1;overflow:auto;padding:12px}
+.row2{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.card{background:#20254e;border:2px solid transparent;border-radius:8px;padding:6px;font-size:12px;overflow-wrap:anywhere}
+.card.sel{border-color:var(--gold)}
+.card canvas,.big{position:static;display:block;width:100%;height:auto;border-radius:5px;cursor:pointer}
+.win .big{width:auto;max-width:100%;max-height:34vh;margin:0 auto 10px}
+.meter{height:10px;background:#2a2f66;border-radius:6px;overflow:hidden;margin:4px 0 10px}
+.meter i{display:block;height:100%;width:0;background:var(--cool)}
+.eye{font-size:44px;text-align:center;margin:4px 0}
+.muted{color:var(--mute)}
+@media (max-width:640px){.win{left:0!important;top:0!important;width:100%!important;height:calc(100% - 46px)!important}}
 </style>
 <div id="place" class="ui"></div>
 <div id="stats" class="ui">Съедено: <b id="count">0</b><br>Острота<div id="bar"><div id="fill"></div></div></div>
@@ -59,7 +89,7 @@ button:focus-visible,.file:focus-within{outline:3px solid #fff}
 </div>
 <div id="menu" class="ui center">
   <h1>Небоскрёб Керилла</h1>
-  <p>Гуляй по этажам, смотри ШГШ, заходи в крылышечную и ешь когда хочешь.<br>WASD или стрелки: ходить, Shift: бег. Клик по игре захватывает мышь, Esc отпускает. На телефоне веди пальцем. E: действие. R: дождь.<br><small>Фанатская игра, персонажи мультяшные.</small></p>
+  <p>Гуляй по этажам, смотри ШГШ, заходи в крылышечную и ешь когда хочешь.<br>WASD или стрелки: ходить, Shift: бег. Клик по игре захватывает мышь, Esc отпускает. На телефоне веди пальцем. E: действие. R: дождь. Компьютер в квартире на 25 этаже.<br><small>Фанатская игра, персонажи мультяшные.</small></p>
   <button id="start">Войти</button>
 </div>
 <div id="lift" class="ui center" hidden>
@@ -73,6 +103,10 @@ button:focus-visible,.file:focus-within{outline:3px solid #fff}
   <div id="log" aria-live="polite"></div>
   <div class="row"><span class="prompt" aria-hidden="true">&gt;</span><input id="q" type="text" maxlength="300" autocomplete="off" placeholder="спроси что угодно" aria-label="Сообщение для Claude"><button class="cool">Спросить</button><button type="button" id="closeAsk">✕</button></div>
 </form>
+<div id="pc" hidden>
+  <div id="icons"></div>
+  <div id="taskbar"><button id="pcExit">⏻ Встать из-за ПК</button><div id="tasks"></div><button id="pcFull" aria-label="На весь экран">⛶</button><span id="pcClock"></span></div>
+</div>
 <div id="fade"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -241,7 +275,7 @@ const recDot=ball(.05,0xff3030,8.8,1.9,7.05,true);
 block(.8,.55,.8,0xff6b3d,7.5,.3,5.6);box(.8,1,.15,0xff6b3d,7.5,1,5.25);
 for(const z of[2.5,4,5.5])box(.05,.15,1.1,0xff4fd8,9.85,2.5,z,true);
 painting(5,2,1.18,0,150);plant(9.2,1.9);lamp(6,4.5,0x9a7bff,.6);
-flat.spots.push({x:7.5,z:5.2,r:2,label:'Включить или выключить стрим',run:toggleStream});
+flat.spots.push({x:7.5,z:5.2,r:2,label:'Сесть за компьютер',run:()=>openPC()});
 lamp(0,-4,0xbfd0ff,.3);lamp(0,4,0xbfd0ff,.3);elevator();
 
 /* floor 50: roof */
@@ -324,7 +358,48 @@ const tileMap=tiles('#3fc9d6','#2fb3c4',8,7);
 box(8,.1,7,new THREE.MeshBasicMaterial({map:tileMap}),-2,-1.3,-1.5);
 for(const x of[-6.05,2.05])box(.1,1.2,7,0x2fb3c4,x,-.7,-1.5,true);
 for(const z of[-5.05,2.05])box(8,1.2,.1,0x37bfce,-2,-.7,z,true);
-const water=box(8,.02,7,new THREE.MeshStandardMaterial({color:0x6ff0ff,transparent:true,opacity:.45,roughness:.1,metalness:.3,depthWrite:false}),-2,-.12,-1.5);
+/* waves: the same height function runs in the shader and in waveY() for the duck */
+const waveUniforms={time:{value:0},swimmer:{value:new THREE.Vector3()}};
+const WAVE=`float waveY(vec2 p){
+  float h=.035*sin(p.x*2.1+time*1.9)+.028*sin(p.y*2.7-time*2.3)+.018*sin((p.x+p.y)*4.3+time*3.1)+.009*sin((p.x*.7-p.y)*9.+time*4.4);
+  float d=length(p-swimmer.xy);
+  return h+swimmer.z*.06*sin(d*11.-time*8.)*exp(-d*.9);
+}`;
+const water=mesh(new THREE.PlaneGeometry(8,7,112,98),new THREE.ShaderMaterial({
+  transparent:true,uniforms:waveUniforms,side:THREE.DoubleSide,
+  vertexShader:`uniform float time;uniform vec3 swimmer;varying vec3 vW,vN;${WAVE}
+  void main(){
+    vec4 w=modelMatrix*vec4(position,1.);vec2 p=w.xz;float h=waveY(p),e=.04;
+    vN=normalize(vec3(h-waveY(p+vec2(e,0.)),e,h-waveY(p+vec2(0.,e))));
+    w.y+=h;vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;
+  }`,
+  fragmentShader:`varying vec3 vW,vN;
+  void main(){
+    vec3 n=normalize(vN),v=normalize(cameraPosition-vW);
+    float fres=pow(1.-clamp(abs(dot(n,v)),0.,1.),3.);
+    vec3 r=reflect(-v,n);
+    vec3 sky=mix(vec3(.10,.12,.30),vec3(.45,.35,.75),clamp(r.y*1.6,0.,1.));
+    vec3 c=mix(vec3(.04,.55,.68),sky,.15+.75*fres);
+    float s=pow(max(dot(r,normalize(vec3(.35,.8,-.45))),0.),90.)+.6*pow(max(dot(r,normalize(vec3(-.6,.5,.6))),0.),60.);
+    c+=vec3(1.,.92,.8)*s+vec3(.35,.9,.95)*smoothstep(.03,.09,vW.y+.14)*.35;
+    gl_FragColor=vec4(c,.62+.3*fres);
+  }`
+}),-2,-.14,-1.5);
+water.rotation.x=-Math.PI/2;
+/* light lines on the pool floor */
+const caustics=mesh(new THREE.PlaneGeometry(8,7),new THREE.ShaderMaterial({
+  transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:waveUniforms,
+  vertexShader:'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+  fragmentShader:`uniform float time;varying vec3 vW;
+  void main(){
+    vec2 p=vW.xz*3.;
+    p+=vec2(sin(p.y*1.3+time*1.4),cos(p.x*1.1-time*1.1));
+    float l=pow(1.-abs(sin(p.x)*sin(p.y)),7.);
+    gl_FragColor=vec4(.45,.95,1.,l*.3);
+  }`
+}),-2,-1.24,-1.5);
+caustics.rotation.x=-Math.PI/2;
+const waveY=(x,z,t)=>-.14+.035*Math.sin(x*2.1+t*1.9)+.028*Math.sin(z*2.7-t*2.3)+.018*Math.sin((x+z)*4.3+t*3.1)+.009*Math.sin((x*.7-z)*9+t*4.4);
 for(const z of[-5.1,2.1])box(8.4,.06,.2,0xf6f2ff,-2,.02,z);
 for(const x of[-6.1,2.1])box(.2,.06,7.4,0xf6f2ff,x,.02,-1.5);
 const duck=new THREE.Group();F.g.add(duck);
@@ -1008,6 +1083,230 @@ function drawTv(t){
   tvTex.needsUpdate=true;
 }
 
+/* ---- the computer: a small desktop with windows ----
+   "Астра 6.3" is an in-game program: it recombines the genes of the works, it is not a neural net */
+const ARTISTS=[
+  {name:'мурка_рисует',works:['Кот на крыше','Кот и луна','Рыжий вечер','Кот в тумане']},
+  {name:'SanyaPaint',works:['Горы на рассвете','Дом у озера','Дальний лес','Оранжевое солнце']},
+  {name:'neon_liza',works:['Ночной проспект','Окна','Неоновый дождь','Круги']}
+];
+const PALETTES=[['#1b1f4a','#ff6b3d','#ffc94d','#4fd6c8','#f6f2ff'],['#2b1633','#ff4fd8','#8a6bff','#4fd6ff','#fff1c9'],
+  ['#0f2a2e','#2fb38a','#d9e86a','#ff8a5c','#f4f4e8'],['#33202a','#e2564a','#f2a65a','#7fb7be','#fff7ea']];
+const SUBJECTS=['mountain','city','circles','cat'];
+function rng(seed){let a=seed>>>0||1;return()=>{a^=a<<13;a>>>=0;a^=a>>>17;a^=a<<5;a>>>=0;return a/4294967296;};}
+const catalog=ARTISTS.flatMap((a,ai)=>a.works.map((title,i)=>{
+  const id='a'+ai+'w'+i,seed=(ai+1)*977+i*131;
+  const subject=ai===0?'cat':ai===1?'mountain':i===3?'circles':'city';
+  return{id,title,author:a.name,artist:ai,seed,pal:PALETTES[(ai+i)%4],bg:(ai+i)%4,subjects:[subject]};
+}));
+const SAVE_KEY='kerill-pc';
+let library=[],dataset=[];
+try{const d=JSON.parse(localStorage.getItem(SAVE_KEY));if(d&&Array.isArray(d.library)){library=d.library;dataset=d.dataset||[];}}catch(e){}
+const save=()=>{try{localStorage.setItem(SAVE_KEY,JSON.stringify({library,dataset}));}catch(e){}};
+const quality=()=>Math.min(100,10+dataset.length*8);
+
+function paint(canvas,work,size=260){
+  const W=canvas.width=size,H=canvas.height=Math.round(size*.75),g=canvas.getContext('2d'),r=rng(work.seed),c=work.pal;
+  const q=work.q??55,detail=q/100;
+  if(work.img){const im=new Image();im.onload=()=>g.drawImage(im,0,0,W,H);im.src=work.img;return;}
+  const sky=g.createLinearGradient(0,0,work.bg===3?W:0,H);sky.addColorStop(0,c[0]);sky.addColorStop(1,work.bg%2?c[3]:c[1]);
+  g.fillStyle=sky;g.fillRect(0,0,W,H);
+  if(work.bg===1)for(let i=0;i<20+120*detail;i++){g.fillStyle=c[4];g.globalAlpha=.3+r()*.7;g.fillRect(r()*W,r()*H*.6,1+r()*2,1+r()*2);}
+  g.globalAlpha=1;g.fillStyle=c[2];g.beginPath();g.arc(W*(.2+r()*.6),H*(.18+r()*.2),H*.11,0,7);g.fill();
+  const dot=(x,y,rad,col)=>{g.fillStyle=col;g.beginPath();g.arc(x,y,rad,0,7);g.fill();};
+  const poly=(col,...p)=>{g.fillStyle=col;g.beginPath();g.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.fill();};
+  const draw={
+    mountain(){for(let k=0;k<2+Math.round(2*detail);k++){const x=W*r(),y=H*(.3+k*.1),w=W*(.35+r()*.3);
+      g.globalAlpha=.65+k*.1;poly(k%2?c[0]:c[3],x-w,H,x,y,x+w,H);g.globalAlpha=1;
+      if(q>35)poly(c[4],x-w*.16,y+(H-y)*.16,x,y,x+w*.16,y+(H-y)*.16,x,y+(H-y)*.11);}},
+    city(){for(let x=0;x<W;){const w=W*(.07+r()*.09),h=H*(.25+r()*.45);g.fillStyle=c[0];g.fillRect(x,H-h,w-2,h);
+      const step=q>60?W*.022:W*.038;for(let y=H-h+4;y<H-4;y+=step)for(let wx=x+3;wx<x+w-6;wx+=step)if(r()<.45){g.fillStyle=r()<.5?c[2]:c[3];g.fillRect(wx,y,step*.45,step*.55);}x+=w;}},
+    circles(){for(let i=0;i<6+24*detail;i++){g.globalAlpha=.35+r()*.4;dot(r()*W,r()*H,H*(.03+r()*.14),c[1+(r()*4|0)]);}g.globalAlpha=1;},
+    cat(){const x=W*(.3+r()*.4),y=H*.64,s=H*.22;
+      g.fillStyle=c[1];g.beginPath();g.ellipse(x,y+s*.85,s*.85,s*1.05,0,0,7);g.fill();dot(x,y-s*.3,s*.72,c[1]);
+      poly(c[1],x-s*.68,y-s*.45,x-s*.5,y-s*1.3,x-s*.1,y-s*.9);poly(c[1],x+s*.68,y-s*.45,x+s*.5,y-s*1.3,x+s*.1,y-s*.9);
+      for(const k of[-1,1]){dot(x+k*s*.28,y-s*.38,s*.15,c[4]);dot(x+k*s*.28,y-s*.38,s*.07,c[0]);
+        if(q>35){g.strokeStyle=c[4];g.lineWidth=1.5;for(const j of[-1,0,1]){g.beginPath();g.moveTo(x+k*s*.3,y-s*.08+j*s*.08);g.lineTo(x+k*s*1.05,y-s*.1+j*s*.2);g.stroke();}}}
+      dot(x,y-s*.12,s*.08,c[0]);}
+  };
+  for(const name of work.subjects)draw[name]?.();
+  if(q>50){const v=g.createRadialGradient(W/2,H/2,H*.3,W/2,H/2,W*.7);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.5)');g.fillStyle=v;g.fillRect(0,0,W,H);}
+  if(q>75){g.strokeStyle=c[2];g.lineWidth=size/45;g.strokeRect(g.lineWidth/2,g.lineWidth/2,W-g.lineWidth,H-g.lineWidth);}
+}
+/* mix several works into a new one */
+function breed(parents,seed){
+  const r=rng(seed),any=()=>parents[r()*parents.length|0];
+  const subjects=[...new Set(parents.flatMap(p=>p.subjects||['circles']))];
+  subjects.sort((a,b)=>SUBJECTS.indexOf(a)-SUBJECTS.indexOf(b));
+  const pal=[0,1,2,3,4].map(i=>any().pal[i]);
+  return{id:'g'+seed,title:'Астра: '+parents.map(p=>p.title.replace('Астра: ','').split(' ')[0]).join(' + ').slice(0,40),author:'ты и Астра 6.3',seed,pal,bg:any().bg,subjects,q:quality(),made:true};
+}
+
+const make=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n;};
+const button=(text,fn,cls='')=>make('button',{type:'button',textContent:text,className:cls,onclick:fn});
+let pcOpen=false,wentFull=false,zTop=1;
+const windows={},steal={hold:false,work:null,progress:0,state:'рисует',timer:2,suspicion:[0,0,0],locked:[0,0,0]};
+let gen=null;
+
+function openWindow(key,title,render){
+  let w=windows[key];
+  if(!w){
+    const body=make('div',{className:'body'}),n=Object.keys(windows).length;
+    const el=make('div',{className:'win'}),task=button(title,()=>{el.hidden=!el.hidden;if(!el.hidden)front();});
+    const front=()=>{el.style.zIndex=++zTop;};
+    const close=()=>{el.remove();task.remove();delete windows[key];if(key==='art'){steal.work=null;steal.hold=false;}};
+    const bar=make('div',{className:'title'},make('b',{textContent:title}),button('—',()=>el.hidden=true),button('▢',()=>el.classList.toggle('max')),button('✕',close));
+    Object.assign(el.style,{left:`${Math.min(14+n*7,30)}%`,top:`${5+n*6}%`,width:'min(640px,82%)',height:'min(560px,74%)'});
+    el.append(bar,body);$('pc').append(el);$('tasks').append(task);
+    el.addEventListener('pointerdown',front);
+    bar.onpointerdown=e=>{
+      if(e.target.closest('button')||el.classList.contains('max'))return;
+      const dx=e.clientX-el.offsetLeft,dy=e.clientY-el.offsetTop;bar.setPointerCapture(e.pointerId);
+      bar.onpointermove=m=>{el.style.left=Math.max(-el.offsetWidth+90,Math.min(innerWidth-90,m.clientX-dx))+'px';el.style.top=Math.max(0,Math.min(innerHeight-90,m.clientY-dy))+'px';};
+      bar.onpointerup=bar.onpointercancel=()=>bar.onpointermove=null;
+    };
+    w=windows[key]={el,body,render,front};
+  }
+  w.el.hidden=false;w.front();w.render(w.body);
+}
+const redraw=key=>{const w=windows[key];if(w)w.render(w.body);};
+const card=(work,onPick,selected,extra)=>{
+  const c=make('canvas');paint(c,work,200);c.onclick=onPick;
+  return make('div',{className:'card'+(selected?' sel':'')},c,make('div',{textContent:work.title}),make('div',{className:'muted',textContent:work.author+(work.made?' · кач. '+work.q:'')}),...(extra?[extra]:[]));
+};
+
+/* app 1: steal work from an artist */
+let artistTab=0;
+function artApp(body){
+  body.textContent='';
+  if(steal.work){
+    const w=steal.work,pic=make('canvas',{className:'big'});paint(pic,w,420);
+    const hold=button('Качать (держи кнопку или пробел)',()=>{},'main');
+    hold.onpointerdown=e=>{hold.setPointerCapture(e.pointerId);steal.hold=true;};
+    hold.onpointerup=hold.onpointercancel=hold.onlostpointercapture=()=>steal.hold=false;
+    body.append(pic,make('div',{className:'eye',id:'eye'}),make('div',{id:'eyeText',className:'muted'}),make('div',{className:'meter'},make('i',{id:'dl'})),
+      make('div',{className:'row2'},hold,button('Отмена',()=>{steal.work=null;steal.hold=false;redraw('art');})));
+    showEye();return;
+  }
+  body.append(make('div',{className:'row2'},...ARTISTS.map((a,i)=>button(a.name,()=>{artistTab=i;redraw('art');},i===artistTab?'main':''))));
+  const left=Math.ceil(steal.locked[artistTab]);
+  if(left>0){body.append(make('p',{textContent:`${ARTISTS[artistTab].name} тебя заметил и закрыл профиль. Подожди ${left} с.`}));return;}
+  body.append(make('div',{className:'grid'},...catalog.filter(w=>w.artist===artistTab).map(w=>{
+    const have=library.some(l=>l.id===w.id);
+    const b=button(have?'Уже у тебя':'Украсть',()=>start(),have?'':'main');b.disabled=have;
+    const start=()=>{if(have)return;steal.work=w;steal.progress=0;steal.state='рисует';steal.timer=1.5+Math.random()*2;redraw('art');};
+    return card(w,start,false,b);
+  })));
+}
+function showEye(){
+  if(!$('eye'))return;
+  const s=steal.state;
+  $('eye').textContent=s==='рисует'?'🎨':s==='оборачивается'?'👀':'😠';
+  $('eyeText').textContent=s==='рисует'?'Художник рисует. Качай!':s==='оборачивается'?'Оборачивается, отпускай!':'Смотрит на тебя. Не качай!';
+  $('dl').style.width=steal.progress*100+'%';
+}
+
+/* app 2: Астра 6.3 */
+const picked=new Set();
+let lastMade=null;
+function astraApp(body){
+  body.textContent='';
+  const q=quality(),chosen=library.filter(w=>picked.has(w.id));
+  const gb=button(gen?'Генерирую…':`Сгенерировать (${chosen.length}/3)`,()=>{gen={t:0,parents:chosen};redraw('astra');},'main');
+  gb.disabled=!!gen||!chosen.length;
+  const fresh=chosen.filter(w=>!dataset.includes(w.id)&&!w.made);
+  const tb=button(`Закинуть в обучение (+${fresh.length})`,()=>{dataset.push(...fresh.map(w=>w.id));save();beep(700,.3,'sine');redraw('astra');});
+  tb.disabled=!fresh.length;
+  const file=make('input',{type:'file',accept:'image/*',hidden:true});
+  file.onchange=()=>{const f=file.files[0];if(f)addOwn(f);};
+  body.append(make('div',{textContent:`Уровень модели: ${q}%`+(q>=100?' · Астра прокачана на максимум!':` · в обучении ${dataset.length} работ`)}),
+    make('div',{className:'meter'},Object.assign(make('i'),{style:`width:${q}%`})),
+    make('div',{className:'row2'},gb,tb,button('Своя картинка…',()=>file.click()),file));
+  if(gen)body.append(make('div',{className:'meter'},make('i',{id:'genBar'})));
+  if(lastMade){const c=make('canvas',{className:'big'});paint(c,lastMade,460);body.append(c,make('p',{className:'muted',textContent:lastMade.title+' · качество '+lastMade.q}));}
+  if(!library.length){body.append(make('p',{textContent:'Тут пусто. Сначала укради пару работ.'}));return;}
+  body.append(make('p',{className:'muted',textContent:'Выбери до трёх работ: из них получится новая. Свои генерации тоже можно брать.'}),
+    make('div',{className:'grid'},...[...library].reverse().map(w=>card(w,()=>{
+      if(picked.has(w.id))picked.delete(w.id);else if(picked.size<3)picked.add(w.id);redraw('astra');
+    },picked.has(w.id)))));
+}
+/* a user image: stored small, its colours become genes */
+async function addOwn(f){
+  try{
+    const bmp=await createImageBitmap(f),c=make('canvas',{width:200,height:150}),g=c.getContext('2d');
+    g.drawImage(bmp,0,0,200,150);
+    const d=g.getImageData(0,0,200,150).data,pal=[0,1,2,3,4].map(i=>{const k=(30+i*30)*200*4+(20+i*40)*4;return '#'+[0,1,2].map(j=>d[k+j].toString(16).padStart(2,'0')).join('');});
+    const n=Date.now()%1e7;
+    library.push({id:'u'+n,title:f.name.slice(0,28),author:'твой файл',seed:n,pal,bg:n%4,subjects:['circles'],img:c.toDataURL('image/jpeg',.8)});
+    while(library.filter(w=>w.img).length>12)library.splice(library.findIndex(w=>w.img),1);
+    save();
+  }catch(e){announce('Не получилось открыть картинку.');}
+  redraw('astra');
+}
+
+/* app 3: settings */
+function setApp(body){
+  body.textContent='';
+  body.append(
+    make('div',{className:'row2'},button(raining?'Выключить дождь':'Включить дождь',()=>{raining=!raining;redraw('set');},'main'),make('span',{textContent:'Дождь: '+(raining?'идёт':'выключен')})),
+    make('div',{className:'row2'},button(streaming?'Закончить стрим':'Начать стрим',()=>{toggleStream();redraw('set');}),make('span',{textContent:streaming?'Ты в эфире':'Не в эфире'})),
+    make('div',{className:'row2'},button('Стереть украденное и модель',()=>{library=[];dataset=[];picked.clear();lastMade=null;save();redraw('astra');redraw('art');})));
+}
+for(const [icon,label,key,render] of[['🕵️','Укради работу у художника','art',artApp],['✨','Астра 6.3','astra',astraApp],['⚙️','Настройки','set',setApp]])
+  $('icons').append(make('button',{type:'button',onclick:()=>openWindow(key,label,render)},make('span',{textContent:icon}),label));
+
+function goFull(){
+  const p=document.documentElement.requestFullscreen?.();
+  p?.then(()=>wentFull=true).catch(()=>{});
+}
+function openPC(){
+  pcOpen=true;keys.clear();unlockMouse();$('pc').hidden=false;goFull();
+}
+function closePC(){
+  pcOpen=false;steal.hold=false;$('pc').hidden=true;keys.clear();
+  if(wentFull&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  wentFull=false;
+}
+$('pcExit').onclick=e=>{closePC();e.currentTarget.blur();lockMouse();};
+$('pcFull').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else goFull();};
+
+let lockShown=0;
+function pcTick(dt){
+  $('pcClock').textContent=new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+  for(let i=0;i<3;i++)steal.locked[i]=Math.max(0,steal.locked[i]-dt);
+  const left=Math.ceil(steal.locked[artistTab]);
+  if(!steal.work&&left!==lockShown){lockShown=left;redraw('art');}
+  if(steal.work&&windows.art){
+    const w=steal.work,a=w.artist;
+    steal.timer-=dt;
+    if(steal.timer<=0){
+      if(steal.state==='рисует'){steal.state='оборачивается';steal.timer=.6;beep(500,.08,'square');}
+      else if(steal.state==='оборачивается'){steal.state='смотрит';steal.timer=.8+Math.random()*1.2;}
+      else{steal.state='рисует';steal.timer=1.2+Math.random()*2.3;}
+    }
+    if(steal.hold&&!windows.art.el.hidden){
+      if(steal.state==='смотрит'){
+        beep(110,.5,'sawtooth');steal.hold=false;steal.progress=0;steal.suspicion[a]++;
+        if(steal.suspicion[a]>=3){steal.suspicion[a]=0;steal.locked[a]=20;steal.work=null;redraw('art');}
+        announce(steal.locked[a]?'Поймали! Профиль закрыт на 20 секунд.':'Заметил! Скачивание сброшено.');
+      }else{
+        steal.progress+=dt/4;
+        if(steal.progress>=1){library.push({...w});save();steal.work=null;steal.hold=false;beep(990,.25,'sine');announce('Работа у тебя. Неси в Астру 6.3.');redraw('art');redraw('astra');}
+      }
+    }
+    if(steal.work)showEye();
+  }
+  if(gen){
+    gen.t+=dt/2;if($('genBar'))$('genBar').style.width=Math.min(1,gen.t)*100+'%';
+    if(gen.t>=1){
+      lastMade=breed(gen.parents,Date.now()%1e9);library.push(lastMade);
+      const made=library.filter(w=>w.made);if(made.length>24)library.splice(library.indexOf(made[0]),1);
+      gen=null;picked.clear();save();beep(880,.3,'sine');redraw('astra');
+      if(windows.astra)windows.astra.body.scrollTop=0;
+    }
+  }
+}
+
 /* input */
 const nearest=()=>cur.spots.find(s=>(!s.train||standing())&&Math.hypot(pos.x-s.x,pos.z-s.z)<s.r);
 function use(){
@@ -1019,6 +1318,7 @@ function use(){
 }
 addEventListener('keydown',e=>{
   if(!playing)return;
+  if(pcOpen){if(e.code==='Escape')closePC();if(e.code==='Space'){e.preventDefault();steal.hold=true;}return;}
   if(e.target.id==='q'){if(e.code==='Escape')closeAsk();return;}
   if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault();
   keys.add(e.code);
@@ -1030,7 +1330,7 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyR')raining=!raining;
   if(e.code==='Escape')$('lift').hidden=true;
 });
-addEventListener('keyup',e=>keys.delete(e.code));
+addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Space')steal.hold=false;});
 addEventListener('blur',()=>keys.clear());
 for(const b of document.querySelectorAll('#pad button')){
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.k);};
@@ -1105,7 +1405,7 @@ function mergeStatic(group,skip){
     group.add(new THREE.Mesh(out,material));
   }
 }
-const animated=new Set([recDot,...puddles]);
+const animated=new Set([recDot,water,caustics,...puddles]);
 for(const g of[...floors.map(f=>f.g),platform,...trains.map(t=>t.g),...cars.map(c=>c.g)])mergeStatic(g,animated);
 /* binary models: header length, JSON list of parts, then xyzuv floats and indices */
 const loader=new THREE.TextureLoader(),texCache={};
@@ -1149,7 +1449,7 @@ addEventListener('resize',resize);resize();
 let last=performance.now(),bob=0,tvWait=0;
 function frame(now){
   const dt=Math.min(.1,(now-last)/1000);last=now;clock+=dt;
-  const walking=playing&&$('lift').hidden&&move(dt);
+  const walking=playing&&!pcOpen&&$('lift').hidden&&move(dt);
   if(walking)bob+=dt*9;
   heat=Math.max(0,heat-4*dt);
   camera.position.set(pos.x,(ride?(ride.zone==='roof'?ride.y+(holding()?.7:1.5):2)+Math.sin(clock*27)*.0016*ride.tr.v:fall?fall.y+1.5:(seated?1.3:inPool()?.55:1.7)+groundY(pos.x,pos.z))+(walking?Math.sin(bob)*.03:0),pos.z);
@@ -1165,11 +1465,11 @@ function frame(now){
   const k=subT<0?Math.sin(Math.PI*-subT/.9):0;
   subHand.position.set(.28-.26*k,1.15+.55*k,.45-.1*k);subMouth.scale.y=.35+k*.8;
   head.rotation.x=k*.12;
-  if(cur!==secret&&cur!==street)$('talk').hidden=true;
+  if(cur!==secret&&cur!==street&&!pcOpen)$('talk').hidden=true;
   if(cur===street)updateStation(dt);
   updateRain(dt);
-  water.position.y=-.12+Math.sin(clock*1.8)*.02;tileMap.offset.set(clock*.02,Math.sin(clock*.5)*.05);
-  duck.position.set(-3+Math.sin(clock*.3)*2,.05+Math.sin(clock*2)*.03,-2+Math.cos(clock*.4)*1.5);duck.rotation.y=clock*.3;
+  waveUniforms.time.value=clock;waveUniforms.swimmer.value.set(pos.x,pos.z,inPool()?1:0);tileMap.offset.set(clock*.02,Math.sin(clock*.5)*.05);
+  {const x=-3+Math.sin(clock*.3)*2,z=-2+Math.cos(clock*.4)*1.5;duck.position.set(x,waveY(x,z,clock)+.17,z);}duck.rotation.y=clock*.3;
   pet.position.y=Math.abs(Math.sin(clock*2))*.05;
   if(cur===street)for(const c of cars){c.g.position.x+=c.v*dt;if(Math.abs(c.g.position.x)>36)c.g.position.x=-36*Math.sign(c.v);}
   tvWait-=dt;if(cur===flat&&tvWait<=0){drawTv(clock);tvWait=1/24;}
@@ -1193,7 +1493,7 @@ function frame(now){
     flicker.forEach((f,i)=>{f.visible=Math.sin(clock*23+i*7)+Math.sin(clock*3.1+i)>-1.75;});
     renderReflection();
   }
-  renderer.render(scene,camera);
+  if(pcOpen)pcTick(dt);else renderer.render(scene,camera);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

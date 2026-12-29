@@ -1426,12 +1426,91 @@ async function loadModel(name,flipY){
   }
   return root;
 }
+/* wheels: tyres, rims and discs are cut out of the model so they can turn; calipers stay put.
+   Model units, nose at +z. Centres and radii were measured from the tyre mesh. */
+const WHEELS=[[-.819,.35,-1.42,.357],[.819,.35,-1.42,.357],[-.807,.337,1.42,.339],[.807,.337,1.42,.339]],WHEEL_HALF=.184;
+function splitWheels(model){
+  const spinners=WHEELS.map(([x,y,z])=>{const g=new THREE.Group();g.name='wheel';g.position.set(x,y,z);return g;});
+  for(const m of[...model.children]){
+    if(m.material.userData.tex==='calipers')continue;
+    const at=m.geometry.attributes.position,idx=m.geometry.index.array,body=[],cut=WHEELS.map(()=>[]);
+    for(let t=0;t<idx.length;t+=3){
+      const tri=[idx[t],idx[t+1],idx[t+2]];
+      const w=WHEELS.findIndex(([x,y,z,r])=>tri.every(i=>Math.abs(at.getX(i)-x)<=WHEEL_HALF&&Math.hypot(at.getY(i)-y,at.getZ(i)-z)<=r));
+      (w<0?body:cut[w]).push(...tri);
+    }
+    const part=list=>{const geo=new THREE.BufferGeometry();for(const k of['position','uv','normal'])geo.setAttribute(k,m.geometry.attributes[k]);geo.setIndex(list);return geo;};
+    cut.forEach((list,w)=>{if(!list.length)return;const n=new THREE.Mesh(part(list),m.material);n.position.set(-WHEELS[w][0],-WHEELS[w][1],-WHEELS[w][2]);spinners[w].add(n);});
+    if(body.length<idx.length)m.geometry=part(body);
+  }
+  model.add(...spinners);
+}
+
+/* some cars are fast and backfire: flame at the tail, a bang, and engine noise */
+const FAST={1:19,3:22,4:26},flameGeo=new THREE.ConeGeometry(.09,.75,10,1,true).translate(0,.375,0).rotateX(-Math.PI/2);
+const flameMat=color=>new THREE.MeshBasicMaterial({color,transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false});
+const flameOuter=flameMat(0xff6a14),flameInner=flameMat(0x9fd4ff);
+function makeExhaust(){
+  const g=new THREE.Group();
+  for(const x of[-.17,.17]){
+    const f=new THREE.Group();f.position.set(x,.54,-2.29);
+    const core=new THREE.Mesh(flameGeo,flameInner);core.scale.setScalar(.5);f.add(new THREE.Mesh(flameGeo,flameOuter),core);g.add(f);
+  }
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:haloTex,color:0xff8a2a,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+  glow.position.set(0,.54,-2.6);glow.scale.set(2.2,1.5,1);g.add(glow);g.visible=false;return g;
+}
+let bangBuffer=null,engine=null;
+/* loudness and left/right from where the player stands and looks */
+function heard(x,z){
+  const dx=x-pos.x,dz=z-pos.z,d=Math.hypot(dx,dz)||1;
+  return{vol:Math.min(1,5/d),pan:Math.max(-1,Math.min(1,(dx*Math.cos(yaw)-dz*Math.sin(yaw))/d))};
+}
+function panned(node,pan){if(!audio.createStereoPanner)return node;const p=audio.createStereoPanner();p.pan.value=pan;node.connect(p);return p;}
+function bang(x,z){
+  if(!audio||pcOpen)return;
+  const{vol,pan}=heard(x,z);if(vol<.08)return;
+  if(!bangBuffer){
+    bangBuffer=audio.createBuffer(1,audio.sampleRate*.25,audio.sampleRate);
+    const d=bangBuffer.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/(audio.sampleRate*.035));
+  }
+  const t=audio.currentTime,src=audio.createBufferSource(),low=audio.createBiquadFilter(),g=audio.createGain();
+  src.buffer=bangBuffer;src.playbackRate.value=.8+Math.random()*.5;low.type='lowpass';low.frequency.value=2600;g.gain.value=.55*vol;
+  src.connect(low).connect(g);panned(g,pan).connect(audio.destination);src.start();
+  const thump=audio.createOscillator(),tg=audio.createGain();thump.frequency.setValueAtTime(130,t);thump.frequency.exponentialRampToValueAtTime(40,t+.14);
+  tg.gain.setValueAtTime(.45*vol,t);tg.gain.exponentialRampToValueAtTime(.001,t+.16);
+  thump.connect(tg).connect(audio.destination);thump.start(t);thump.stop(t+.17);
+}
+function updateCars(dt){
+  let loud=0,pitchHz=60;
+  if(cur===street)cars.forEach(c=>{
+    let v=c.v;
+    if(c.fast){
+      c.next-=dt;
+      if(c.next<=0){c.bangs=2+(Math.random()*4|0);c.gap=0;c.next=1.2+Math.random()*2.5;}
+      if(c.bangs>0){c.gap-=dt;if(c.gap<=0){c.bangs--;c.gap=.07+Math.random()*.12;c.flash=.07;bang(c.g.position.x-Math.sign(c.v)*2,c.g.position.z);}}
+      c.flash-=dt;
+      if(c.exhaust){c.exhaust.visible=c.flash>0;if(c.exhaust.visible)c.exhaust.scale.z=1,c.exhaust.children.forEach(f=>{if(!f.isSprite)f.scale.z=.6+Math.random()*.9;});}
+      const h=heard(c.g.position.x,c.g.position.z);if(c.g.visible&&h.vol>loud){loud=h.vol;pitchHz=70+Math.abs(v)*3+(c.flash>0?25:0);}
+    }
+    c.g.position.x+=v*dt;if(Math.abs(c.g.position.x)>36)c.g.position.x=-36*Math.sign(v);
+    /* capped so fast wheels do not appear to run backwards */
+    const turn=Math.min(30,Math.abs(v)/(.34*.82))*dt;for(const w of c.wheels)w.rotation.x+=turn;
+  });
+  if(audio&&!engine&&loud){
+    const o=audio.createOscillator(),f=audio.createBiquadFilter(),g=audio.createGain();o.type='sawtooth';f.type='lowpass';f.frequency.value=420;g.gain.value=0;
+    o.connect(f).connect(g).connect(audio.destination);o.start();engine={o,g};
+  }
+  if(engine){engine.g.gain.setTargetAtTime(pcOpen?0:.07*loud,audio.currentTime,.05);engine.o.frequency.setTargetAtTime(pitchHz,audio.currentTime,.05);}
+}
 loadModel('car',true).then(model=>{
-  const paints=[0xff7a1a,0xeef1f7,0xd4202c];
+  splitWheels(model);
+  const paints=[0xff7a1a,0x1fd1c0,0xeef1f7,0x7d3cff,0xd4202c];
   cars.forEach((c,i)=>{
-    c.g.clear();if(i>2){c.g.visible=false;return;}
+    c.g.clear();
     const m=model.clone();m.scale.setScalar(.82);m.rotation.y=c.v>0?Math.PI/2:-Math.PI/2;
     m.traverse(o=>{if(o.isMesh&&o.material.userData.tex==='paint'){o.material=o.material.clone();o.material.color.set(paints[i]);}});
+    c.wheels=m.children.filter(o=>o.name==='wheel');
+    if(FAST[i]){c.fast=true;c.v=Math.sign(c.v)*FAST[i];c.next=Math.random()*2;c.bangs=0;c.flash=0;c.exhaust=makeExhaust();m.add(c.exhaust);}
     c.g.add(m);
   });
 }).catch(e=>console.error(e));
@@ -1471,7 +1550,7 @@ function frame(now){
   waveUniforms.time.value=clock;waveUniforms.swimmer.value.set(pos.x,pos.z,inPool()?1:0);tileMap.offset.set(clock*.02,Math.sin(clock*.5)*.05);
   {const x=-3+Math.sin(clock*.3)*2,z=-2+Math.cos(clock*.4)*1.5;duck.position.set(x,waveY(x,z,clock)+.17,z);}duck.rotation.y=clock*.3;
   pet.position.y=Math.abs(Math.sin(clock*2))*.05;
-  if(cur===street)for(const c of cars){c.g.position.x+=c.v*dt;if(Math.abs(c.g.position.x)>36)c.g.position.x=-36*Math.sign(c.v);}
+  updateCars(dt);
   tvWait-=dt;if(cur===flat&&tvWait<=0){drawTv(clock);tvWait=1/24;}
   recDot.visible=streaming&&clock%1<.6;
   if(streaming){chatWait-=dt;if(chatWait<=0){say(pick(lines));chatWait=1.5+Math.random()*2;}}

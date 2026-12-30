@@ -1034,6 +1034,7 @@ function cullPuddles(){
   return any;
 }
 function renderReflection(){
+  if(ride||safeMode){for(const m of puddles)m.visible=false;return;} /* no second scene render while train surfing */
   if(!cullPuddles())return;
   renderer.getDrawingBufferSize(bufSize);puddleMat.uniforms.res.value.copy(bufSize);
   puddleMat.uniforms.time.value=clock;puddleMat.uniforms.rainOn.value=raining?1:0;
@@ -2207,6 +2208,28 @@ function autoQuality(dt){
   else if(goodFor>=4){next=Math.min(devicePixelRatio,1.25,scale+.1);goodFor=0;}
   if(next!==scale){scale=next;renderer.setPixelRatio(scale);resize();}
 }
+/* black box for the surfing crash: written while riding, erased on letting go or closing the page,
+   so a report that is still there on the next start means the page died mid-ride */
+const BOX='kerill-ride';let safeMode=false,boxWait=0,riding=false,lastError='';
+const forget=()=>{try{localStorage.removeItem(BOX);}catch(e){}};
+function record(dt){
+  if(!ride){if(riding){riding=false;forget();}return;}
+  boxWait-=dt;if(riding&&boxWait>0)return;riding=true;boxWait=.25;
+  const i=renderer.info;
+  try{localStorage.setItem(BOX,[ride.tr.name,ride.zone,'px '+ride.px.toFixed(1),'v '+ride.tr.v.toFixed(1),'кадр '+Math.round(dt*1000)+' мс',
+    'тр '+i.render.triangles,'тек '+i.memory.textures,'x'+renderer.getPixelRatio().toFixed(2),lastError].join(' | '));}catch(e){}
+}
+addEventListener('pagehide',forget);
+addEventListener('error',e=>{lastError=String(e.message).slice(0,120);announce('Ошибка: '+lastError);});
+renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();lastError='webglcontextlost';announce('Видеокарта сбросила игру. Перезагрузи страницу.');});
+try{
+  const report=localStorage.getItem(BOX);
+  if(report){
+    safeMode=true;autoScale=false;scale=.6;renderer.setPixelRatio(scale);resize();motionBlur=false;
+    const p=document.createElement('p');p.textContent='Прошлый раз игра упала на зацепе. Включён безопасный режим. Сфоткай эту строку: '+report;
+    p.style.cssText='color:#ffc94d;font-size:13px;user-select:text';$('menu').append(p);
+  }
+}catch(e){}
 function frame(now){
   const dt=Math.min(.1,(now-last)/1000);last=now;clock+=dt;
   const walking=playing&&!pcOpen&&$('lift').hidden&&move(dt);
@@ -2215,7 +2238,7 @@ function frame(now){
   camera.position.set(pos.x,(ride?(ride.zone==='roof'?ride.y+(holding()?.7:1.5):2)+Math.sin(clock*27)*.0016*ride.tr.v:fall?fall.y+1.5:(seated?1.3:inPool()?.55:1.7)+groundY(pos.x,pos.z)+jumpY)+(walking?Math.sin(bob)*.03:0),pos.z);
   camera.rotation.set(pitch,yaw,0);
   updateVehicles(dt);
-  crossGate();showWorld();
+  crossGate();showWorld();record(dt);
   if(eating>0){
     eating-=dt;const k=Math.sin(Math.PI*Math.max(0,eating)/.35);
     held.position.set(.24-.2*k,-.25+.1*k,-.55+.15*k);

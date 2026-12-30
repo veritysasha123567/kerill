@@ -825,6 +825,7 @@ const farMat=facadeMat;
 for(let i=0;i<90;i++){
   const a=i/90*Math.PI*2,r=58+rnd()*25,h=10+rnd()*26,x=Math.sin(a)*r,z=12+Math.cos(a)*r;
   if(z>34&&z<52)continue;
+  if(x>28&&z>-140&&z<16)continue; /* the highway to the base runs east and north through here */
   box(4+rnd()*4,h,4+rnd()*4,farMat,x<-50&&z>-30&&z<45?x-28:x,h/2-1,z);
 }
 for(const [x,z] of[[-17,8],[17,8],[-27,21],[27,21],[-10,24],[10,24]]){

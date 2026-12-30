@@ -1883,15 +1883,26 @@ function enterVehicle(v){
   stand();driving=v;v.climb=false;unpark(v);keys.clear();v.door={...pos};
   yaw=v.heading;pitch=v.kind==='jet'?-.1:-.22;vel.x=vel.z=velY=jumpY=0;announce(HELP[v.kind]);beep(300,.2,'sine');
 }
+/* nearest free point around a centre, the driver's side first, never inside a solid or behind the fence */
+function exitSpot(v,c){
+  const free=p=>Math.abs(p.x)<53&&Math.abs(p.z)<43&&!hits(p.x,p.z,.45);
+  if(c!==v&&free(c))return{x:c.x,z:c.z};
+  for(let d=1.5;d<30;d+=.4)for(let i=0;i<24;i++){
+    const a=v.heading+Math.PI/2+(i%2?1:-1)*Math.ceil(i/2)*Math.PI/12,p={x:c.x+Math.sin(a)*d,z:c.z+Math.cos(a)*d};
+    if(free(p))return p;
+  }
+  return null;
+}
 function leaveVehicle(force){
   const v=driving;if(!v)return;
   if(!force&&(v.y>.5||Math.abs(v.speed)>4)){announce(v.y>.5?'Сначала сядь на землю.':'Сначала остановись.');return;}
   driving=null;keys.clear();v.speed=v.vx=v.vz=v.vy=0;v.spin=0;v.roll=v.pitch=0;
   const side=[Math.cos(v.heading),-Math.sin(v.heading)],d=v.radius+1.6;
   const outside=Math.abs(v.x)>53||Math.abs(v.z)>43;
-  const spot=outside?v.door:[1,-1].map(k=>({x:v.x+side[0]*d*k,z:v.z+side[1]*d*k})).find(p=>!hits(p.x,p.z,.35))||v.door||{x:0,z:36};
   if(outside&&!force)resetVehicle(v);else if(!force){park(v);pose(v,0);}
-  pos=force?{x:0,z:36}:spot;pitch=0;
+  /* look for the exit only now: the parked box of a diagonally standing machine is much wider than its hull */
+  const spot=force?null:exitSpot(v,outside&&v.door?v.door:v);
+  pos=spot||{x:0,z:36};pitch=0;
 }
 let motor=null;
 function motorSound(){

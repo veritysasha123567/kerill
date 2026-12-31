@@ -6,7 +6,7 @@ page = (root / "index.html").read_text(encoding="utf-8")
 three = (root / "three.min.js").read_text(encoding="utf-8")
 
 # Models whose licence does not allow redistribution stay out of the public repository.
-PRIVATE = ("ka52", "t90", "ural", "mil_ka52", "mil_ural")
+PRIVATE = ("ka52", "t90", "ural", "fpv", "mil_ka52", "mil_ural", "mil_fpv")
 # --artifact DIR FILE: everything inside the page fragment, three.js still from the CDN.
 artifact = sys.argv[sys.argv.index("--artifact") + 1] if "--artifact" in sys.argv else None
 full = "--full" in sys.argv or artifact is not None

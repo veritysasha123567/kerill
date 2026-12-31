@@ -91,7 +91,7 @@ button:focus-visible,.file:focus-within{outline:3px solid #fff}
 </div>
 <div id="menu" class="ui center">
   <h1>Небоскрёб Керилла</h1>
-  <p>Гуляй по этажам, смотри ШГШ, заходи в крылышечную и ешь когда хочешь.<br>WASD или стрелки: ходить, Shift: бег, G: красивая графика. Клик по игре захватывает мышь, Esc отпускает. На телефоне веди пальцем. E: действие. Пробел или колесо: прыжок. B: укусить. R: дождь. T: время суток. Компьютер в квартире на 25 этаже.<br><small>Фанатская игра, персонажи мультяшные.</small></p>
+  <p>Гуляй по этажам, смотри ШГШ, заходи в крылышечную и ешь когда хочешь.<br>WASD или стрелки: ходить, Shift: бег, G: красивая графика. Клик по игре захватывает мышь, Esc отпускает. На телефоне веди пальцем. E: действие. Пробел или колесо: прыжок. B: укусить. R: погода. N: максимальная чёткость. T: время суток. Компьютер в квартире на 25 этаже.<br><small>Фанатская игра, персонажи мультяшные.</small></p>
   <button id="start">Войти</button>
 </div>
 <div id="lift" class="ui center" hidden>
@@ -119,6 +119,7 @@ function capture(node,e){try{node.setPointerCapture(e.pointerId);}catch(err){}}
 const $=id=>document.getElementById(id);
 const renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));
+const ANISO=Math.min(8,renderer.capabilities.getMaxAnisotropy());
 document.body.prepend(renderer.domElement);
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x151b40);
@@ -131,7 +132,7 @@ const mats={};
 const mat=(c,glow)=>mats[c+'|'+!!glow]||(mats[c+'|'+!!glow]=glow?new THREE.MeshBasicMaterial({color:c}):new THREE.MeshStandardMaterial({color:c,roughness:.72}));
 function tex(w,h,draw,rx=1,ry=1){
   const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
-  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t;
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=ANISO;return t;
 }
 const planks=(a,b,rx,ry)=>tex(256,256,g=>{
   for(let i=0;i<8;i++){g.fillStyle=i%2?a:b;g.fillRect(0,i*32,256,32);g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,i*32,256,2);g.fillRect((i*97)%256,i*32,2,32);}
@@ -1040,14 +1041,35 @@ const DROPS=1100,rainPos=new Float32Array(DROPS*6),drops=Array.from({length:DROP
 const rainGeo=new THREE.BufferGeometry();rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
 const rain=new THREE.LineSegments(rainGeo,new THREE.LineBasicMaterial({color:0xa9c4ff,transparent:true,opacity:.5,depthWrite:false}));
 rain.frustumCulled=false;scene.add(rain);
-let raining=true,rainGain=null;
+let raining=false,snowing=true,rainGain=null;
+function nextWeather(){
+  if(snowing){snowing=false;raining=true;}else if(raining)raining=false;else snowing=true;
+  announce(snowing?'Идёт снег.':raining?'Идёт дождь.':'Ясно.');
+}
+const FLAKES=3000,flakePos=new Float32Array(FLAKES*3),flakes=Array.from({length:FLAKES},()=>({x:Math.random()*30-15,y:Math.random()*14,z:Math.random()*30-15,v:.9+Math.random()*.9,p:Math.random()*6.3}));
+const snowGeo=new THREE.BufferGeometry();snowGeo.setAttribute('position',new THREE.BufferAttribute(flakePos,3));
+const flakeMap=(()=>{const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d'),f=g.createRadialGradient(16,16,0,16,16,16);
+  f.addColorStop(0,'rgba(255,255,255,1)');f.addColorStop(.6,'rgba(255,255,255,.8)');f.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=f;g.fillRect(0,0,32,32);return new THREE.CanvasTexture(c);})();
+const snow=new THREE.Points(snowGeo,new THREE.PointsMaterial({color:0xf4f7ff,size:.09,map:flakeMap,transparent:true,depthWrite:false}));
+snow.frustumCulled=false;snow.visible=false;scene.add(snow);
 /* [x1,z1,x2,z2,roof height] */
 const roofs=[[-7.2,-16.2,7.2,-8.8,3.7],[-54,7,-42,19,5],[-54,-16,-42,-4,4],[-20,OZ-7.5,20,OZ-2.5,4.3]];
-const covered=(x,y,z)=>cur===street&&roofs.some(([a,b,c,d,h])=>x>a&&x<c&&z>b&&z<d&&y<h);
+/* rain and snow stop at a roof; the bunker is also seen from the city, 150/-170 away */
+const inBunker=(x,y,z)=>x>8&&x<24&&z>27&&z<39&&y<4.7;
+const covered=(x,y,z)=>cur===base?inBunker(x,y,z):cur===street&&(inBunker(x-150,y,z+170)||roofs.some(([a,b,c,d,h])=>x>a&&x<c&&z>b&&z<d&&y<h));
 const wrap=(v,c)=>((v-c+15)%30+30)%30+c-15;
 function updateRain(dt){
   const outside=cur===street||cur===secret||cur===floors[2]||cur===base;
-  rain.visible=raining&&outside;
+  rain.visible=raining&&outside;snow.visible=snowing&&outside;
+  if(snow.visible){
+    const cx=camera.position.x-Math.sin(yaw)*11,cz=camera.position.z-Math.cos(yaw)*11;
+    flakes.forEach((d,i)=>{
+      d.y-=d.v*dt;d.x+=Math.sin(clock*.9+d.p)*.35*dt;d.z+=Math.cos(clock*.7+d.p)*.25*dt;if(d.y<0)d.y+=14;
+      d.x=wrap(d.x,cx);d.z=wrap(d.z,cz);
+      flakePos.set([d.x,covered(d.x,d.y,d.z)?-50:d.y,d.z],i*3);
+    });
+    snowGeo.setDrawRange(0,fancy?FLAKES:1600);snowGeo.attributes.position.needsUpdate=true;
+  }
   if(rainGain)rainGain.gain.value=!raining?0:!outside?.008:covered(pos.x,1.7,pos.z)?.025:.07;
   if(!rain.visible)return;
   const wind=ride?ride.tr.v*.7:1;
@@ -1463,7 +1485,7 @@ async function addOwn(f){
 function setApp(body){
   body.textContent='';
   body.append(
-    make('div',{className:'row2'},button(raining?'Выключить дождь':'Включить дождь',()=>{raining=!raining;redraw('set');},'main'),make('span',{textContent:'Дождь: '+(raining?'идёт':'выключен')})),
+    make('div',{className:'row2'},button('Сменить погоду',()=>{nextWeather();redraw('set');},'main'),make('span',{textContent:'Погода: '+(snowing?'снег':raining?'дождь':'ясно')})),
     make('div',{className:'row2'},make('span',{textContent:'Время суток:'}),...Object.entries(TIMES).map(([key,t])=>button(t.name,()=>{setTime(key);redraw('set');},timeOfDay===key?'main':''))),
     make('div',{className:'row2'},button('Объёмные облака: '+(clouds?'вкл':'выкл'),()=>{clouds=!clouds;refreshSky();redraw('set');}),button('Авто-качество: '+(autoScale?'вкл':'выкл'),()=>{autoScale=!autoScale;redraw('set');}),button('Размытие в движении: '+(motionBlur?'вкл':'выкл'),()=>{motionBlur=!motionBlur;redraw('set');})),
     make('div',{className:'row2'},button(streaming?'Закончить стрим':'Начать стрим',()=>{toggleStream();redraw('set');}),make('span',{textContent:streaming?'Ты в эфире':'Не в эфире'})),
@@ -1530,7 +1552,7 @@ const TIMES={
   sunset:{name:'закат',sun:[-.8,.09,-.55],light:0xff9a5c,power:.75,hemi:.55,haze:0x7a5a86,night:0},
   day:{name:'день',sun:[-.45,.7,-.5],light:0xfff1da,power:.85,hemi:.75,haze:0x9fbfe6,night:0}
 };
-let timeOfDay='sunset',motionBlur=true,clouds=true;
+let timeOfDay='sunset',motionBlur=false,clouds=true;
 const skyUniforms={sun:{value:new THREE.Vector3()},night:{value:0},time:{value:0},cover:{value:.5},cloudsOn:{value:1},wet:{value:0}};
 const flatCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1),quad=new THREE.PlaneGeometry(2,2);
 const screenPass=(fragmentShader,uniforms,extra={})=>{
@@ -2198,7 +2220,7 @@ addEventListener('keydown',e=>{
   if(e.code==='Space')jumpQueued=.1;
   if(e.code==='KeyC')toGap();
   if(e.code==='KeyF')drink();
-  if(e.code==='KeyR')raining=!raining;
+  if(e.code==='KeyR'&&!e.repeat)nextWeather();
   if(e.code==='Escape')$('lift').hidden=true;
 });
 addEventListener('wheel',()=>{if(playing&&!pcOpen)jumpQueued=.1;},{passive:true});
@@ -2452,14 +2474,19 @@ addEventListener('resize',resize);resize();
 let last=performance.now(),bob=0,tvWait=0;
 /* keeps the frame rate up by lowering the render resolution, and restores it when there is headroom */
 let fancy=false;try{fancy=localStorage.getItem('kerill-fancy')==='1';}catch(e){}
-const scaleTop=()=>Math.min(devicePixelRatio,fancy?1.25:.85);
-let autoScale=true,scale=fancy?scaleTop():Math.min(devicePixelRatio,.7),spent=0,framesSeen=0,goodFor=0;
+const scaleTop=()=>Math.min(devicePixelRatio,fancy?1.5:1.25);
+let sharp=false;
+let autoScale=true,scale=fancy?scaleTop():Math.min(devicePixelRatio,1),spent=0,framesSeen=0,goodFor=0;
 rain.geometry.setDrawRange(0,fancy?DROPS*2:900);
 function setFancy(on){
   fancy=on;try{localStorage.setItem('kerill-fancy',on?'1':'0');}catch(e){}
-  scale=on?scaleTop():Math.min(devicePixelRatio,.7);renderer.setPixelRatio(scale);resize();
+  scale=on?scaleTop():Math.min(devicePixelRatio,1);sharp=false;autoScale=!safeMode;renderer.setPixelRatio(scale);resize();
   rain.geometry.setDrawRange(0,on?DROPS*2:900);announce(on?'Красивая графика: отражения и весь свет.':'Быстрая графика. G вернёт красивую.');
 }
+/* N: full screen resolution no matter what it costs */
+addEventListener('keydown',e=>{if(e.code!=='KeyN'||e.repeat||e.target.id==='q')return;
+  sharp=!sharp;autoScale=!sharp&&!safeMode;scale=sharp?Math.min(devicePixelRatio,2):Math.min(devicePixelRatio,1);renderer.setPixelRatio(scale);resize();
+  announce(sharp?'Максимальная чёткость. Если тормозит, нажми N ещё раз.':'Чёткость подстраивается под FPS.');});
 addEventListener('keydown',e=>{if(e.code==='KeyG'&&!e.repeat&&e.target.id!=='q')setFancy(!fancy);});
 /* every extra point light costs on every pixel: in fast mode only the nearest few stay on */
 const lightAt=new THREE.Vector3();
@@ -2474,7 +2501,7 @@ function autoQuality(dt){
   const avg=spent/framesSeen;spent=framesSeen=0;
   goodFor=avg<.0185?goodFor+1:0;
   let next=scale;
-  if(avg>.021)next=Math.max(.45,scale-(avg>.033?.2:.1));
+  if(avg>.021)next=Math.max(Math.min(scale,.75),scale-(avg>.033?.15:.05));
   else if(goodFor>=4){next=Math.min(scaleTop(),scale+.1);goodFor=0;}
   if(next!==scale){scale=next;renderer.setPixelRatio(scale);resize();}
 }
@@ -2500,6 +2527,35 @@ try{
     p.style.cssText='color:#ffc94d;font-size:13px;user-select:text';$('menu').append(p);
   }
 }catch(e){}
+/* snow lies on every upward face out of doors, except under roofs and inside the bunker */
+const snowUniforms={snowAmt:{value:0},snowSkip:{value:Array.from({length:6},()=>new THREE.Vector4())},snowSkipH:{value:new Float32Array(6)}};
+function snowify(m){
+  if(m.userData.snow||!(m.isMeshStandardMaterial||m.isMeshLambertMaterial||m.isMeshPhongMaterial)||m.transparent)return;
+  m.userData.snow=true;const before=m.onBeforeCompile,own=before.toString();
+  m.onBeforeCompile=(shader,gl)=>{
+    before.call(m,shader,gl);Object.assign(shader.uniforms,snowUniforms);
+    shader.vertexShader='varying vec3 vSnowN,vSnowP;\n'+shader.vertexShader.replace('#include <fog_vertex>',
+      '#include <fog_vertex>\nvSnowN=normalize(mat3(modelMatrix)*normal);vSnowP=(modelMatrix*vec4(transformed,1.)).xyz;');
+    shader.fragmentShader='varying vec3 vSnowN,vSnowP;uniform float snowAmt,snowSkipH[6];uniform vec4 snowSkip[6];\n'+shader.fragmentShader.replace('#include <fog_fragment>',
+      `{float lie=snowAmt*smoothstep(.55,.85,vSnowN.y);
+        for(int i=0;i<6;i++){vec4 b=snowSkip[i];if(vSnowP.x>b.x&&vSnowP.x<b.z&&vSnowP.z>b.y&&vSnowP.z<b.w&&vSnowP.y<snowSkipH[i])lie=0.;}
+        float grain=fract(sin(dot(floor(vSnowP.xz*9.),vec2(12.9898,78.233)))*43758.5453),drift=sin(vSnowP.x*.7+sin(vSnowP.z*.45)*2.)*sin(vSnowP.z*.6);
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.58,.64,.8)+gl_FragColor.rgb*.3+grain*.05,lie*(.78+.12*drift));}
+      #include <fog_fragment>`);
+  };
+  m.customProgramCacheKey=()=>'snow'+own;m.needsUpdate=true;
+}
+let snowScan=0;
+function updateSnow(dt){
+  snowScan-=dt;
+  if(snowScan<=0){snowScan=2; /* models arrive late, so look again now and then */
+    for(const g of[street.g,road,base.g,floors[2].g])g.traverse(o=>{if(o.isMesh)for(const m of[].concat(o.material))snowify(m);});}
+  const street_=cur===street;
+  snowUniforms.snowAmt.value=snowing&&(street_||cur===base||cur===floors[2])?1:0;
+  const skip=street_?[...roofs,[8+BASE_AT.x,27+BASE_AT.z,24+BASE_AT.x,39+BASE_AT.z,4.7]]:cur===base?[[8,27,24,39,4.7]]:[];
+  snowUniforms.snowSkip.value.forEach((v,i)=>{const b=skip[i];if(b)v.set(b[0],b[1],b[2],b[3]);else v.set(0,0,0,0);snowUniforms.snowSkipH.value[i]=b?b[4]:0;});
+  for(const m of puddles)m.visible=!snowing;
+}
 function frame(now){
   requestAnimationFrame(frame); /* asked first, so an error further down cannot freeze the game */
   const dt=Math.min(.1,(now-last)/1000);last=now;clock+=dt;
@@ -2523,7 +2579,7 @@ function frame(now){
   head.rotation.x=k*.12;
   if(cur!==secret&&cur!==street&&!pcOpen)$('talk').hidden=true;
   if(cur===street)updateStation(dt);
-  updateRain(dt);
+  updateRain(dt);updateSnow(dt);
   waveUniforms.time.value=clock;waveUniforms.swimmer.value.set(pos.x,pos.z,inPool()?1:0);tileMap.offset.set(clock*.02,Math.sin(clock*.5)*.05);
   {const x=-3+Math.sin(clock*.3)*2,z=-2+Math.cos(clock*.4)*1.5;duck.position.set(x,waveY(x,z,clock)+.17,z);}duck.rotation.y=clock*.3;
   pet.position.y=Math.abs(Math.sin(clock*2))*.05;
@@ -2555,7 +2611,7 @@ function frame(now){
     fire.children.forEach((c,i)=>{c.scale.y=.8+Math.abs(Math.sin(clock*7+i*1.7))*.6;});
     if(playing&&!ride&&!travelling&&Math.hypot(pos.x+56.4,pos.z-13)<1){travelling=true;beep(300,.5,'sine');travel(4,{x:0,z:6},0);setTimeout(()=>travelling=false,900);}
     flicker.forEach((f,i)=>{f.visible=Math.sin(clock*23+i*7)+Math.sin(clock*3.1+i)>-1.75;});
-    renderReflection();
+    if(!snowing)renderReflection();
   }
   if(pcOpen)pcTick(dt);else{renderer.render(scene,camera);blurFrame();}
 }

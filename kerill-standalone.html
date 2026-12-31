@@ -409,7 +409,7 @@ street.spots.push({x:0,z:-13,r:1.9,label:'Взять крылышко',run:takeW
 for(const x of[-14,-7,7,14])for(const z of[.8,-6.8]){solid(x,z,.3,.3);cyl(.08,.1,3.6,0x14162e,x,1.8,z);ball(.22,0xffd9a0,x,3.7,z,true);}
 for(const x of[-10.5,-4.5,4.5,10.5]){solid(x,7,.5,.5);cyl(.15,.2,1.4,0x4a2f27,x,.7,7);ball(.9,0x2e8b57,x,2,7);}
 for(const [x,z] of[[-7,3],[7,3],[0,-3]]){const l=new THREE.PointLight(0xffc98a,.55,18);l.position.set(x,4,z);F.g.add(l);}
-solid(-58.5,5,1,46);solid(-47,27,24,1);solid(-46,-17.5,25,1);solid(34.5,-14,1,10);solid(34.5,23,1,40);solid(0,-17.5,70,1);
+solid(-58.5,5,1,46);solid(-47,27,24,1);solid(-46,-17.5,25,1);solid(34.5,-13.5,1,11.4);solid(34.5,22.4,1,41.2);solid(0,-17.5,70,1);
 /* cars */
 const cars=[[0xff4f6d,-1.6,7],[0x4fd6c8,-4.4,-5.5],[0xffc94d,-1.6,7],[0x9a7bff,19.8,-6],[0xf2f4f8,22.2,8]].map(([c,z,v],i)=>{
   const g=new THREE.Group();g.position.set(-20+i*17,0,z);F.g.add(g);
@@ -1761,11 +1761,13 @@ const blurPass=screenPass(`uniform sampler2D frame;uniform mat3 now,before;unifo
   }`,blurUniforms);
 const lastView=new THREE.Matrix3(),view4=new THREE.Matrix4(),screenSize=new THREE.Vector2(),corner=new THREE.Vector2();
 let frameCopy=null;
+let skipBlur=false;
 function blurFrame(){
   camera.updateMatrixWorld();blurUniforms.now.value.setFromMatrix4(view4.extractRotation(camera.matrixWorld));
   blurUniforms.before.value.copy(lastView).transpose();
   const turned=blurUniforms.now.value.elements.reduce((s,v,i)=>s+Math.abs(v-lastView.elements[i]),0);
   lastView.copy(blurUniforms.now.value);
+  if(skipBlur){skipBlur=false;return;}
   /* no full-screen blur while train surfing: it is the heaviest pass and ran every frame there */
   if(!fancy||!motionBlur||ride||turned<.004)return;
   renderer.getDrawingBufferSize(screenSize);
@@ -2048,8 +2050,8 @@ const portalZone=()=>cur===base||cur===street;
 /* static faces of the current zone; anything that moves is left out */
 function surfaces(){
   let list=aimLists.get(cur);if(list)return list;list=[];
-  const skip=new Set([...VEHICLES.map(v=>v.root),...portals.map(q=>q.mesh),pedestalGun,...cars.map(c=>c.g),...trains.map(t=>t.g)]);
-  const walk=o=>{if(skip.has(o))return;if(o.isMesh&&!o.material.transparent)list.push(o);o.children.forEach(walk);};
+  const skip=new Set([...VEHICLES.map(v=>v.root),...portals.map(q=>q.mesh),pedestalGun,farCity,...cars.map(c=>c.g),...trains.map(t=>t.g)]);
+  const walk=o=>{if(skip.has(o)||!o.visible)return;if(o.isMesh&&!o.material.transparent)list.push(o);o.children.forEach(walk);};
   walk(cur.g);if(cur===street)walk(road);
   /* cached only once the models are in, so a late vehicle never ends up in the list */
   if(VEHICLES.every(v=>v.root))aimLists.set(cur,list);
@@ -2061,6 +2063,25 @@ function cast(from,dir,far){
   const n=hit.face.normal.clone().transformDirection(hit.object.matrixWorld);if(n.dot(dir)>0)n.negate();
   return{point:hit.point,n};
 }
+/* every spot a person can walk to in this zone: a flood fill over the walls, so no portal can lead outside the map */
+const AREA={base:[-53.5,-44,53.5,45,0,36],street:[-59,-128,156,51,0,10]},STEP=.4,reachMaps=new Map();
+function reachable(x,z){
+  const[x0,z0,x1,z1,sx,sz]=cur===base?AREA.base:AREA.street,w=Math.ceil((x1-x0)/STEP),h=Math.ceil((z1-z0)/STEP);
+  let map=reachMaps.get(cur);
+  if(!map){
+    const wall=new Uint8Array(w*h),parked=new Set(VEHICLES.map(v=>v.solid));
+    for(const q of cur.solids){if(parked.has(q))continue;const[a,b,c,d]=q;
+      for(let j=Math.max(0,Math.ceil((b-R-z0)/STEP));j<h&&z0+j*STEP<d+R;j++)for(let i=Math.max(0,Math.ceil((a-R-x0)/STEP));i<w&&x0+i*STEP<c+R;i++)wall[j*w+i]=1;}
+    map=new Uint8Array(w*h);const todo=[Math.round((sz-z0)/STEP)*w+Math.round((sx-x0)/STEP)];map[todo[0]]=1;
+    while(todo.length){const k=todo.pop(),i=k%w;
+      for(const n of[i>0?k-1:-1,i<w-1?k+1:-1,k-w,k+w])if(n>=0&&n<w*h&&!map[n]&&!wall[n]){map[n]=1;todo.push(n);}}
+    reachMaps.set(cur,map);
+  }
+  const i=Math.floor((x-x0)/STEP),j=Math.floor((z-z0)/STEP);
+  return[[i,j],[i+1,j],[i,j+1],[i+1,j+1]].some(([a,b])=>a>=0&&b>=0&&a<w&&b<h&&map[b*w+a]);
+}
+/* can somebody come out here: the floor portal itself, or a clear step in front of a wall one */
+const exitFree=(c,n)=>(n.y>.9?[0]:[.35,.6]).every(d=>{const x=c.x+n.x*d,z=c.z+n.z*d;return!hits(cur,x,z,R)&&reachable(x,z);});
 /* the whole oval has to lie on one flat face */
 function fits(c,n,up,right){
   return[[.42,0],[-.42,0],[0,.85],[0,-.85]].every(([x,y])=>{
@@ -2068,20 +2089,35 @@ function fits(c,n,up,right){
     return h&&h.n.dot(n)>.95&&Math.abs(h.point.clone().sub(c).dot(n))<.12;
   });
 }
+/* if a wall portal goes away while someone stands inside its wall, put them back in front of it */
+function stepOut(q){
+  if(!q.placed||q.floor!==cur||q.n.y>.5)return;
+  const dx=pos.x-q.c.x,dz=pos.z-q.c.z,d=dx*q.n.x+dz*q.n.z;
+  if(d<R+.02&&d>-.4&&Math.abs(dx*q.right.x+dz*q.right.z)<.7){pos.x+=q.n.x*(R+.03-d);pos.z+=q.n.z*(R+.03-d);}
+}
 function firePortal(i){
   if(!hasGun||!portalZone()||driving||!playing||pcOpen)return;
   gunKick=.12;beep(i?330:440,.14,'sawtooth');
-  const dir=camera.getWorldDirection(new THREE.Vector3()),hit=cast(camera.position.clone(),dir,120);
-  if(!hit)return announce('Слишком далеко.');
+  const dir=camera.getWorldDirection(new THREE.Vector3()),hit=cast(camera.position.clone(),dir,220);
+  if(!hit)return announce('Тут нет поверхности: целься в стену или землю.');
   const n=hit.n,c=hit.point.clone(),floorHit=n.y>.9;
   if(!floorHit&&Math.abs(n.y)>.25)return announce('Сюда портал не ставится: нужна стена или земля.');
   if(floorHit)n.set(0,1,0);else n.setY(0).normalize();
   const up=floorHit?new THREE.Vector3(dir.x,0,dir.z).normalize():new THREE.Vector3(0,1,0),right=new THREE.Vector3().crossVectors(up,n);
-  if(!floorHit)c.y=Math.max(c.y,PH/2+.02);
-  if(!fits(c,n,up,right))return announce('Портал тут не помещается.');
+  /* a shot near the ground puts the portal on it, so it can be walked into */
+  if(!floorHit)c.y=c.y<PH/2+.9?PH/2+.02:c.y;
+  /* near an edge or a corner the oval slides a little until it has a flat face and a free exit */
+  let spot=null,flat=false;
+  search:for(const dy of[0,.3,-.3,.6,-.6])for(const dx of[0,.3,-.3,.6,-.6]){
+    const at=c.clone().addScaledVector(right,dx).addScaledVector(up,dy);if(!floorHit)at.y=Math.max(at.y,PH/2+.02);
+    if(!fits(at,n,up,right))continue;flat=true;
+    if(exitFree(at,n)){spot=at;break search;}
+  }
+  if(!spot)return announce(flat?'Отсюда не выйти: портал вёл бы за стену или за карту.':'Портал тут не помещается.');
+  c.copy(spot);
   const other=portals[1-i];
   if(other.placed&&other.floor===cur&&other.n.dot(n)>.9&&other.c.distanceTo(c)<1.3)return announce('Слишком близко ко второму порталу.');
-  const q=portals[i];Object.assign(q,{placed:true,floor:cur});cur.g.add(q.mesh);q.n.copy(n);q.up.copy(up);q.right.copy(right);q.c.copy(c);
+  const q=portals[i];stepOut(q);Object.assign(q,{placed:true,floor:cur});cur.g.add(q.mesh);q.n.copy(n);q.up.copy(up);q.right.copy(right);q.c.copy(c);
   q.mesh.position.copy(c).addScaledVector(n,floorHit?.06:.03);q.mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right,up,n));
   q.mesh.visible=true;q.mesh.updateMatrixWorld(true);
   if(other.placed&&other.floor!==cur)announce('Второй портал в другой зоне. Пара работает, когда оба на базе или оба в городе.');
@@ -2092,24 +2128,34 @@ function through(a,b){
   const frame=q=>new THREE.Matrix4().makeBasis(q.right,q.up,q.n).setPosition(q.c);
   return frame(b).multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(frame(a).invert());
 }
+/* standing in the opening of a linked wall portal the wall behind it is not solid */
+function inTunnel(x,z){
+  if(!portalZone()||!linked())return false;
+  return portals.some(q=>{if(q.n.y>.5)return false;const dx=x-q.c.x,dz=z-q.c.z,d=dx*q.n.x+dz*q.n.z,feet=q.c.y-PH/2;
+    return d>-.2&&d<.45&&Math.abs(dx*q.right.x+dz*q.right.z)<.5&&jumpY>feet-.7&&jumpY<feet+1;});
+}
 function tryPortal(){
   if(portalWait>0||!linked())return false;
   for(let i=0;i<2;i++){
-    const a=portals[i],b=portals[1-i],v=new THREE.Vector3(vel.x,velY,vel.z);
+    const a=portals[i],b=portals[1-i],v=new THREE.Vector3(vel.x,velY,vel.z),dx=pos.x-a.c.x,dz=pos.z-a.c.z;
+    let side=0,rise=0;
     if(a.n.y>.9){
-      if(Math.hypot(pos.x-a.c.x,pos.z-a.c.z)>.6||jumpY>.06||velY>.5)continue;
+      if(Math.hypot(dx,dz)>.6||jumpY>.06||velY>.5)continue;
     }else{
-      const dx=pos.x-a.c.x,dz=pos.z-a.c.z,d=dx*a.n.x+dz*a.n.z,side=dx*a.right.x+dz*a.right.z,feet=a.c.y-PH/2;
-      if(d<-.1||d>.55||Math.abs(side)>.55||jumpY<feet-.7||jumpY>feet+1||v.dot(a.n)>-.3)continue;
+      const d=dx*a.n.x+dz*a.n.z,feet=a.c.y-PH/2;side=dx*a.right.x+dz*a.right.z;rise=jumpY-feet;
+      /* cross only when the eyes reach the surface, moving into it */
+      if(d<-.3||d>.16||Math.abs(side)>.55||rise<-.7||rise>1||v.dot(a.n)>-.05)continue;
     }
     const m=through(a,b),out=v.clone().transformDirection(m).multiplyScalar(v.length());
-    const along=out.dot(b.n),least=b.n.y>.9?6:2.5;if(along<least)out.addScaledVector(b.n,least-along);
+    const along=out.dot(b.n),least=b.n.y>.9?6:a.n.y>.9?2.5:.5;if(along<least)out.addScaledVector(b.n,least-along);
     const look=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)).transformDirection(m);
     if(b.n.y<.5){
       if(a.n.y>.9)yaw=Math.atan2(-b.n.x,-b.n.z);else yaw=Math.atan2(-look.x,-look.z);
-      pos={x:b.c.x+b.n.x*.6,z:b.c.z+b.n.z*.6};jumpY=Math.max(0,b.c.y-PH/2);
+      /* same place in the opening, mirrored: the picture seen through the portal is the one that follows */
+      const off=a.n.y>.9?0:-side,ahead=a.n.y>.9?.6:.17;
+      pos={x:b.c.x+b.n.x*ahead+b.right.x*off,z:b.c.z+b.n.z*ahead+b.right.z*off};jumpY=Math.max(0,b.c.y-PH/2+rise);
     }else{pos={x:b.c.x,z:b.c.z};jumpY=.1;if(a.n.y<.5)pitch=Math.max(pitch,-.2);}
-    vel.x=out.x;vel.z=out.z;velY=Math.max(-18,Math.min(18,out.y));portalWait=.3;beep(900,.12,'sine');
+    vel.x=out.x;vel.z=out.z;velY=Math.max(-18,Math.min(18,out.y));portalWait=.12;skipBlur=true;beep(900,.12,'sine');
     return true;
   }
   return false;
@@ -2124,7 +2170,7 @@ function renderPortals(dt){
   if(!linked())return;
   camera.updateMatrixWorld();portalFrustum.setFromProjectionMatrix(portalView.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   renderer.getDrawingBufferSize(sizeNow);
-  const w=Math.max(2,sizeNow.x*(fancy?.6:.4)|0),h=Math.max(2,sizeNow.y*(fancy?.6:.4)|0),gunWas=gun.visible,heldWas=held.visible;
+  const gunWas=gun.visible,heldWas=held.visible;
   const seen=portals.map(q=>portalFrustum.intersectsBox(portalBox.setFromObject(q.mesh))&&camera.position.clone().sub(q.c).dot(q.n)>0&&camera.position.distanceTo(q.c)<60);
   for(const q of portals)q.mesh.visible=false;
   gun.visible=held.visible=false;
@@ -2132,6 +2178,8 @@ function renderPortals(dt){
     if(!seen[i])return;const b=portals[1-i];
     eye.matrix.multiplyMatrices(through(a,b),camera.matrixWorld);eye.matrixWorldNeedsUpdate=true;
     eye.projectionMatrix.copy(camera.projectionMatrix);eye.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+    /* full sharpness up close, so stepping through does not jump from blurry to crisp */
+    const k=camera.position.distanceTo(a.c)<2.5?1:fancy?.6:.45,w=Math.max(2,sizeNow.x*k|0),h=Math.max(2,sizeNow.y*k|0);
     if(a.target.width!==w||a.target.height!==h)a.target.setSize(w,h);
     portalClip.setFromNormalAndCoplanarPoint(b.n,b.c.clone().addScaledVector(b.n,.02));
     renderer.clippingPlanes=[portalClip];renderer.setRenderTarget(a.target);renderer.render(scene,eye);
@@ -2212,7 +2260,7 @@ $('vfile').onchange=e=>{
 };
 
 /* movement */
-const R=.3,blocked=(x,z)=>!!trainAt(x,z)||cur.solids.some(([a,b,c,d])=>x>a-R&&x<c+R&&z>b-R&&z<d+R);
+const R=.3,blocked=(x,z)=>!!trainAt(x,z)||!inTunnel(x,z)&&cur.solids.some(([a,b,c,d])=>x>a-R&&x<c+R&&z>b-R&&z<d+R);
 const groundY=(x,z)=>cur===street&&z>36.6&&z<41.5?-.55:0;
 /* Quake/Source movement: ground friction, acceleration and air strafing, so bunny hopping works */
 function accelerate(wx,wz,wish,accel,dt){

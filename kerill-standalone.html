@@ -128,6 +128,8 @@ window.fetch=(url,options)=>netFetch(ASSETS[url]||url,options);
 THREE.DefaultLoadingManager.setURLModifier(url=>ASSETS[url]||url);
 </script>
 <script>
+/* capture is a convenience: the browser refuses it while the pointer is locked */
+function capture(node,e){try{node.setPointerCapture(e.pointerId);}catch(err){}}
 const $=id=>document.getElementById(id);
 const renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));
@@ -1388,7 +1390,7 @@ function openWindow(key,title,render){
     el.addEventListener('pointerdown',front);
     bar.onpointerdown=e=>{
       if(e.target.closest('button')||el.classList.contains('max'))return;
-      const dx=e.clientX-el.offsetLeft,dy=e.clientY-el.offsetTop;bar.setPointerCapture(e.pointerId);
+      const dx=e.clientX-el.offsetLeft,dy=e.clientY-el.offsetTop;capture(bar,e);
       bar.onpointermove=m=>{el.style.left=Math.max(-el.offsetWidth+90,Math.min(innerWidth-90,m.clientX-dx))+'px';el.style.top=Math.max(0,Math.min(innerHeight-90,m.clientY-dy))+'px';};
       bar.onpointerup=bar.onpointercancel=()=>bar.onpointermove=null;
     };
@@ -1409,7 +1411,7 @@ function artApp(body){
   if(steal.work){
     const w=steal.work,pic=make('canvas',{className:'big'});paint(pic,w,420);
     const hold=button('Качать (держи кнопку или пробел)',()=>{},'main');
-    hold.onpointerdown=e=>{hold.setPointerCapture(e.pointerId);steal.hold=true;};
+    hold.onpointerdown=e=>{capture(hold,e);steal.hold=true;};
     hold.onpointerup=hold.onpointercancel=hold.onlostpointercapture=()=>steal.hold=false;
     body.append(pic,make('div',{className:'eye',id:'eye'}),make('div',{id:'eyeText',className:'muted'}),make('div',{className:'meter'},make('i',{id:'dl'})),
       make('div',{className:'row2'},hold,button('Отмена',()=>{steal.work=null;steal.hold=false;redraw('art');})));
@@ -2140,7 +2142,7 @@ $('jump').onpointerdown=()=>jumpQueued=.15;
 addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Space')steal.hold=false;});
 addEventListener('blur',()=>keys.clear());
 for(const b of document.querySelectorAll('#pad button')){
-  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.k);};
+  b.onpointerdown=e=>{capture(b,e);keys.add(b.dataset.k);};
   b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.k);
 }
 let drag=null;const el=renderer.domElement;
@@ -2150,7 +2152,7 @@ document.addEventListener('mousemove',e=>{
   if(document.pointerLockElement!==el)return;
   yaw-=e.movementX*.0025;pitch=Math.max(-1.2,Math.min(1.2,pitch-e.movementY*.0025));
 });
-el.addEventListener('pointerdown',e=>{if(playing&&e.pointerType==='mouse')lockMouse();if(drag||document.pointerLockElement)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY};el.setPointerCapture(e.pointerId);});
+el.addEventListener('pointerdown',e=>{if(playing&&e.pointerType==='mouse')lockMouse();if(drag||document.pointerLockElement)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY};capture(el,e);});
 el.addEventListener('pointermove',e=>{
   if(document.pointerLockElement||!drag||drag.id!==e.pointerId)return;
   yaw-=(e.clientX-drag.x)*.005;pitch=Math.max(-1,Math.min(1,pitch-(e.clientY-drag.y)*.004));
@@ -2159,7 +2161,7 @@ el.addEventListener('pointermove',e=>{
 el.addEventListener('pointerup',()=>drag=null);el.addEventListener('pointercancel',()=>drag=null);
 const click=(id,fn)=>$(id).onclick=e=>{fn();e.currentTarget.blur();};
 for(const [id,code] of[['duck','Space'],['shake','KeyQ']]){
-  $(id).onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);keys.add(code);};
+  $(id).onpointerdown=e=>{capture(e.target,e);keys.add(code);};
   $(id).onpointerup=$(id).onpointercancel=$(id).onlostpointercapture=()=>keys.delete(code);
 }
 $('down').onclick=e=>{toGap();e.currentTarget.blur();};
@@ -2345,7 +2347,7 @@ function updateCars(dt){
     }
     c.g.position.x+=v*dt;if(Math.abs(c.g.position.x)>36)c.g.position.x=-36*Math.sign(v);
     /* capped so fast wheels do not appear to run backwards */
-    const turn=Math.min(30,Math.abs(v)/(.34*.82))*dt;for(const w of c.wheels)w.rotation.x+=turn;
+    const turn=Math.min(30,Math.abs(v)/(.34*.82))*dt;for(const w of c.wheels||[])w.rotation.x+=turn;
   });
   if(audio&&!engine&&loud){
     const o=audio.createOscillator(),f=audio.createBiquadFilter(),g=audio.createGain();o.type='sawtooth';f.type='lowpass';f.frequency.value=420;g.gain.value=0;
@@ -2435,6 +2437,7 @@ try{
   }
 }catch(e){}
 function frame(now){
+  requestAnimationFrame(frame); /* asked first, so an error further down cannot freeze the game */
   const dt=Math.min(.1,(now-last)/1000);last=now;clock+=dt;
   const walking=playing&&!pcOpen&&$('lift').hidden&&move(dt);
   if(walking)bob+=dt*9;
@@ -2491,7 +2494,6 @@ function frame(now){
     renderReflection();
   }
   if(pcOpen)pcTick(dt);else{renderer.render(scene,camera);blurFrame();}
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 </script>

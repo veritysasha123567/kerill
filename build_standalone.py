@@ -7,7 +7,9 @@ three = (root / "three.min.js").read_text(encoding="utf-8")
 
 # Models whose licence does not allow redistribution stay out of the public repository.
 PRIVATE = ("ka52", "t90", "ural", "mil_ka52", "mil_ural")
-full = "--full" in sys.argv
+# --artifact DIR FILE: everything inside the page fragment, three.js still from the CDN.
+artifact = sys.argv[sys.argv.index("--artifact") + 1] if "--artifact" in sys.argv else None
+full = "--full" in sys.argv or artifact is not None
 
 assets = {}
 for path in sorted(root.glob("*.bin")) + sorted(root.glob("*.jpg")):
@@ -25,10 +27,17 @@ loader = (
     "<script>\n" + three + "\n</script>\n<script>\n"
     "const ASSETS={" + table + "};\n"
     "const netFetch=window.fetch.bind(window);\n"
-    "window.fetch=(url,options)=>netFetch(ASSETS[url]||url,options);\n"
+    "window.fetch=(url,options)=>{const data=ASSETS[url];if(!data)return netFetch(url,options);\n"
+    "  const text=atob(data.slice(data.indexOf(',')+1)),bytes=new Uint8Array(text.length);for(let i=0;i<text.length;i++)bytes[i]=text.charCodeAt(i);\n"
+    "  return Promise.resolve(new Response(bytes));};\n"
     "THREE.DefaultLoadingManager.setURLModifier(url=>ASSETS[url]||url);\n"
     "</script>"
 )
-out = root / ("kerill-full.html" if full else "kerill-standalone.html")
+if artifact:
+    page = pathlib.Path(artifact).read_text(encoding="utf-8")
+    out = pathlib.Path(sys.argv[sys.argv.index("--artifact") + 2])
+    loader = tag + "\n" + loader.replace("<script>\n" + three + "\n</script>\n", "")
+else:
+    out = root / ("kerill-full.html" if full else "kerill-standalone.html")
 out.write_text(page.replace(tag, loader), encoding="utf-8")
 print(f"{out.name}: {len(assets)} assets, {out.stat().st_size / 1e6:.1f} MB")
